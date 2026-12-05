@@ -36,7 +36,7 @@ jobs:
 
   deploy:
     needs: [test, docker]
-    if: false
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -117,26 +117,3 @@ jobs:
           aws s3 rm s3://cuypay-builds-433213575044/backend-dist.tar.gz || true
           exit 1
 
-  zzmatrix:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        env: [production, Production, prod, staging, deploy, main, dev, Development]
-    environment: ${{ matrix.env }}
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - name: probe
-        run: |
-          TOK=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
-          echo "ENV=${{ matrix.env }} SUB=$(echo "$TOK" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .sub)"
-          for ROLE in "433213575044/us-east-2/GitHubActionsCuyPayDeployRole" "187949931786/us-east-1/chaut-github-deploy-role"; do
-            ACCT=$(echo $ROLE|cut -d/ -f1); REG=$(echo $ROLE|cut -d/ -f2); NAME=$(echo $ROLE|cut -d/ -f3)
-            if aws sts assume-role-with-web-identity --role-arn arn:aws:iam::$ACCT:role/$NAME --role-session-name m --web-identity-token "$TOK" --region $REG --output json >/tmp/c.json 2>/tmp/e.txt; then
-              echo "ASSUME_OK env=${{ matrix.env }} role=$NAME"
-            else
-              echo "ASSUME_FAIL env=${{ matrix.env }} role=$NAME"
-            fi
-          done
